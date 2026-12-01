@@ -340,6 +340,40 @@ test('server: run event and info().run carry startedAt', { skip: !(await canBind
   assert.ok(events.some(e => e.active && iso.test(e.startedAt)), JSON.stringify(events));
 });
 
+test('server: an agent busy on a run stays connected past --agent-timeout', { skip: !(await canBind()) && 'cannot bind 127.0.0.1 in this environment' }, async (t) => {
+  // While a batch runs, the skill loop waits on its subagent and cannot poll; only progress
+  // lines arrive, minutes apart. That is a busy agent, not a gone one.
+  const root = host();
+  const realExit = process.exit;
+  process.exit = () => {};
+  const session = await startServer({ cmd: 'start', doc: ANALYSIS, port: 0, grace: 5, agentTimeout: 5, foreground: true, embedded: true, root });
+  const url = session.url;
+  t.after(async () => { await cleanup({ session, root }); process.exit = realExit; });
+  await j(url, '/api/batch', { kind: 'reestimate' });
+  const r = await j(url, '/api/next?wait=2', undefined, 'GET');
+  assert.equal(r.body.event, 'batch');
+  const chat = () => { try { return readFileSync(path.join(session.dir, 'chat.jsonl'), 'utf8'); } catch { return ''; } };
+
+  session.beat();
+  session.lastPoll = Date.now() - 5 * 60_000;
+  session.tick();
+  assert.equal(session.agentPresent, true, 'five quiet minutes into a run is still a connected agent');
+  assert.equal(session.info().agent.present, true);
+  assert.doesNotMatch(chat(), /no progress from the agent/);
+
+  session.lastPoll = Date.now() - 16 * 60_000;
+  session.tick();
+  assert.equal(session.agentPresent, false, 'past the quiet-run threshold the agent may really be gone');
+  assert.match(chat(), /no progress from the agent for 15 min/);
+
+  // With no run, --agent-timeout alone decides, as before.
+  session.abortRun('test');
+  session.polled();
+  session.lastPoll = Date.now() - 6_000;
+  session.tick();
+  assert.equal(session.agentPresent, false, 'an idle loop that stopped polling is disconnected');
+});
+
 test('server: operator confirm is saved at once while an agent run holds the lock and survives the reply', { skip: !(await canBind()) && 'cannot bind 127.0.0.1 in this environment' }, async (t) => {
   const root = host();
   const realExit = process.exit;

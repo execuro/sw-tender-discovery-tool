@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Fixed
+
+- **The page no longer says "agent not connected" while a batch is being worked on.**
+  During a run the skill loop waits on its subagent and cannot poll, so after
+  `--agent-timeout` (180 s) without a progress line the agent was reported gone, the
+  chat logged "agent disconnected during run" and Send warned that notes would only be
+  queued. A run in flight now keeps the agent present up to 15 min of silence; past
+  that, the page reports it gone and offers Abort run, as before. Send no longer warns
+  while a run is active: the notes queue behind it and go out next.
+
 ## [0.2.1] - 2026-10-12
 
 ### Changed

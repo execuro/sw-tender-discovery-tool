@@ -173,7 +173,8 @@ function updateSendButton() {
 async function sendBatch(chatText) {
   const chat = (chatText || '').trim();
   if (!S.notes.length && !chat) return;
-  if (!S.agent.present && !confirm('The agent is not connected (no session loop polling). The batch will wait in the queue until the skill is (re)started. Send anyway?')) return;
+  // A run in flight means the agent is busy, not gone: the batch simply queues behind it.
+  if (!S.agent.present && !S.run && !confirm('The agent is not connected (no session loop polling). The batch will wait in the queue until the skill is (re)started. Send anyway?')) return;
   try {
     // `missing` is a client-side flag (`rebindNotes`) for the queue's own display; never post it.
     const notes = S.notes.map(({ missing, ...n }) => n);
